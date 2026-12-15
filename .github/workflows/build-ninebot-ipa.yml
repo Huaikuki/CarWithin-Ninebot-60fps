@@ -1,0 +1,52 @@
+name: Build Ninebot 60FPS Knob IPA
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build-ipa:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          xcodebuild -version
+
+      - name: Generate Xcode project
+        run: |
+          python3 Tools/generate_project.py
+
+      - name: Build Release iphoneos unsigned app
+        run: |
+          xcodebuild -project TDSCarKit.xcodeproj \
+            -scheme TDSCarKit \
+            -configuration Release \
+            -sdk iphoneos \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            -derivedDataPath build/source \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          APP_PATH="build/source/Build/Products/Release-iphoneos/TDSCarKit.app"
+          test -d "$APP_PATH"
+          mkdir -p dist/Payload
+          cp -R "$APP_PATH" dist/Payload/
+          (cd dist && zip -qry "../CarWithin-1.2.0-Ninebot-60fps-Knob-unsigned.ipa" Payload)
+          ls -lh CarWithin-1.2.0-Ninebot-60fps-Knob-unsigned.ipa
+          shasum -a 256 CarWithin-1.2.0-Ninebot-60fps-Knob-unsigned.ipa
+
+      - name: Upload unsigned IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CarWithin-1.2.0-Ninebot-60fps-Knob-unsigned
+          path: CarWithin-1.2.0-Ninebot-60fps-Knob-unsigned.ipa
+          if-no-files-found: error
