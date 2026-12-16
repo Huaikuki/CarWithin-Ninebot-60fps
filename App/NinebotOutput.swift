@@ -761,7 +761,10 @@ final class NinebotOutput {
                 }
                 if encoder == nil {
                     guard now - lastCodecFailure >= 0.5 else { return nil }
-                    let format = sevenInch ? NinebotOutput.sevenInchFormat : (NinebotOutput.width, NinebotOutput.height, NinebotOutput.fps)
+                    // 5-inch Ninebot D2X5: pre-rotate 90° CCW to 480x848 portrait so firmware
+                    // writes NEON I420ToRGB24 directly into the physical 480x854 DSI buffer
+                    // without CPU 90° rotation or LVGL compositing.
+                    let format = sevenInch ? NinebotOutput.sevenInchFormat : (NinebotOutput.height, NinebotOutput.width, NinebotOutput.fps)
                     encoder = try H264Encoder(width: format.0, height: format.1, fps: format.2, bitrate: rate,
                                               profileLevel: sevenInch ? kVTProfileLevel_H264_Baseline_3_1 : kVTProfileLevel_H264_Baseline_AutoLevel) { [weak self] result in
                         guard let self else { return }
@@ -800,9 +803,10 @@ final class NinebotOutput {
         }
 
         private func fittedImage(_ image: CVPixelBuffer) throws -> CVPixelBuffer {
-            let width = sevenInch ? NinebotOutput.sevenInchFormat.width : NinebotOutput.width
-            let height = sevenInch ? NinebotOutput.sevenInchFormat.height : NinebotOutput.height
-            return try canvas.fittedImage(image, width: width, height: height)
+            if sevenInch {
+                return try canvas.fittedImage(image, width: NinebotOutput.sevenInchFormat.width, height: NinebotOutput.sevenInchFormat.height)
+            }
+            return try canvas.fittedRotatedCCW90Image(image, width: NinebotOutput.height, height: NinebotOutput.width)
         }
 
         private func logCodecFailure(_ stage: String, _ error: Error) {

@@ -146,6 +146,25 @@ final class InstrumentVideoCanvas {
         return buffer
     }
 
+    /// Fits the landscape source to (height x width), then rotates 90° CCW to (width x height)
+    /// in a single GPU pass (matching Ninebot D2X5 physical 480x854 DSI panel layout).
+    func fittedRotatedCCW90Image(_ image: CVPixelBuffer, width: Int, height: Int) throws -> CVPixelBuffer {
+        let buffer = try makeBuffer(width: width, height: height)
+        let landscapeBounds = CGRect(x: 0, y: 0, width: height, height: width)
+        let portraitBounds = CGRect(x: 0, y: 0, width: width, height: height)
+        let context = ensureCompositor()
+        autoreleasepool {
+            let landscape = fittedCanvas(image, in: landscapeBounds)
+            let rotated = landscape.oriented(.left)
+            let origin = rotated.extent.origin
+            let aligned = (origin.x != 0 || origin.y != 0)
+                ? rotated.transformed(by: CGAffineTransform(translationX: -origin.x, y: -origin.y))
+                : rotated
+            context.render(aligned, to: buffer, bounds: portraitBounds, colorSpace: colorSpace)
+        }
+        return buffer
+    }
+
     private func preparedOverlay(_ overlay: CGImage, width: Int, height: Int) -> CGImage? {
         let sourceID = ObjectIdentifier(overlay as AnyObject)
         if let scaledOverlay, scaledOverlaySourceID == sourceID, scaledOverlaySize == (width, height) {
